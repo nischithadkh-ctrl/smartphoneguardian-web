@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>Smartphone Guardian</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="Smartphone Guardian home">
+        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 33 9v10c0 8.1-5.5 13.5-13 17C12.5 32.5 7 27.1 7 19V9l13-5Z"/><path d="m12 20 5 0 2.2-5 3.2 10 2.1-5H29"/></svg></span>
+        <span><strong>Guardian</strong><small>PERSONAL SAFETY</small></span>
+      </a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">⌂</span> Overview</button>
+        <button class="nav-item" data-page="contacts"><span class="nav-icon">♧</span> Trusted contacts <span class="nav-count" id="contact-count">0</span></button>
+        <button class="nav-item" data-page="location"><span class="nav-icon">⌖</span> Location</button>
+        <button class="nav-item" data-page="history"><span class="nav-icon">◷</span> Alert history</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="privacy-card"><span class="privacy-icon">✳</span><strong>Your data stays here</strong><p>This preview saves contacts and history in this browser only.</p></div>
+        <div class="profile"><span class="avatar">SG</span><span><strong>Safety dashboard</strong><small>Local preview</small></span><span class="profile-dots">•••</span></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div><div class="eyebrow" id="today-label">PERSONAL SAFETY</div><h1 id="page-title">Overview</h1></div>
+        <div class="top-actions"><span class="preview-pill"><i></i> WEB PREVIEW</span><button class="icon-button" id="help-button" aria-label="About this preview">?</button></div>
+      </header>
+
+      <section class="page active" id="page-overview">
+        <div class="welcome-row"><div><h2>Your safety, at a glance.</h2><p>Check your setup and keep your trusted people close.</p></div><span class="date-chip" id="date-chip"></span></div>
+        <div class="hero-card">
+          <div class="hero-content"><span class="status-kicker"><i class="status-dot" id="monitor-dot"></i><span id="monitor-label">MONITORING PAUSED</span></span><h2 id="hero-title">You're in control.</h2><p id="hero-copy">Start a preview session to see how the dashboard responds to sample movement.</p>
+            <div class="hero-actions"><button class="button button-light" id="monitor-button"><span id="monitor-button-icon">▶</span><span id="monitor-button-label">Start preview</span></button><button class="button button-ghost" id="sos-button"><span>✳</span> Practice SOS</button></div>
+          </div>
+          <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="shield-glow"><svg viewBox="0 0 120 140"><path d="M60 8 105 25v34c0 31-18 53-45 70C33 112 15 90 15 59V25L60 8Z"/><path d="m35 68 15 0 7-17 11 36 8-19h13"/></svg></div><span class="spark spark-a">✦</span><span class="spark spark-b">✧</span></div>
+        </div>
+        <div class="section-heading"><div><span class="eyebrow">LIVE READOUT</span><h3>Movement overview</h3></div><span class="demo-tag"><span></span> SAMPLE DATA</span></div>
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon cyan">⌁</span><span class="metric-trend">ACCELEROMETER</span></div><strong id="accel-value">0.98 <small>g</small></strong><span class="metric-foot">Movement intensity</span><div class="mini-bars" id="accel-bars"></div></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon violet">◌</span><span class="metric-trend">GYROSCOPE</span></div><strong id="gyro-value">0.04 <small>rad/s</small></strong><span class="metric-foot">Rotation rate</span><div class="mini-bars violet-bars" id="gyro-bars"></div></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon green">✦</span><span class="metric-trend">ACTIVITY MODEL</span></div><strong id="activity-value">At rest</strong><span class="metric-foot">Sample classification</span><div class="confidence"><span>Confidence</span><strong id="confidence-value">96%</strong><div class="confidence-track"><i id="confidence-bar"></i></div></div></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon amber">⌖</span><span class="metric-trend">LOCATION</span></div><strong id="location-value">Not shared</strong><span class="metric-foot" id="location-foot">Location access is off</span><button class="text-link" data-go="location">Set up location <span>→</span></button></article>
+        </div>
+        <div class="lower-grid"><article class="panel activity-panel"><div class="panel-head"><div><span class="eyebrow">LAST 30 SECONDS</span><h3>Movement signal</h3></div><span class="live-label"><i></i> PREVIEW</span></div><div class="chart-wrap"><div class="chart-y"><span>3.0</span><span>2.0</span><span>1.0</span><span>0</span></div><svg class="chart" viewBox="0 0 640 150" preserveAspectRatio="none" role="img" aria-label="Sample movement signal graph"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#54dfc1" stop-opacity=".24"/><stop offset="1" stop-color="#54dfc1" stop-opacity="0"/></linearGradient></defs><path class="chart-grid" d="M0 20H640M0 58H640M0 96H640M0 134H640"/><path id="chart-area" class="chart-area" d="M0 104 C25 102 33 100 55 103S88 99 110 101 143 97 165 102 198 100 220 101 255 95 275 101 305 102 330 99 365 97 385 100 420 96 442 101 470 99 495 100 525 95 550 101 580 99 612 102 630 98 640 100V150H0Z"/><path id="chart-line" class="chart-line" d="M0 104 C25 102 33 100 55 103S88 99 110 101 143 97 165 102 198 100 220 101 255 95 275 101 305 102 330 99 365 97 385 100 420 96 442 101 470 99 495 100 525 95 550 101 580 99 612 102 630 98 640 100"/></svg></div><div class="chart-x"><span>30 sec ago</span><span>20 sec</span><span>10 sec</span><span>Now</span></div></article>
+          <article class="panel contact-preview"><div class="panel-head"><div><span class="eyebrow">YOUR SAFETY NET</span><h3>Trusted contacts</h3></div><button class="text-link" data-go="contacts">View all →</button></div><div id="dashboard-contacts" class="contact-list compact"></div><button class="add-contact-inline" data-go="contacts"><span>＋</span> Add a trusted contact</button></article></div>
+        <p class="preview-note"><span>ⓘ</span> Preview only: movement readings are simulated. This web page does not monitor your phone in the background or send emergency alerts.</p>
+      </section>
+
+      <section class="page" id="page-contacts"><div class="page-intro"><div><span class="eyebrow">YOUR SAFETY NET</span><h2>Trusted contacts</h2><p>People you may want to reach in an emergency.</p></div><button class="button button-primary" id="add-contact-button">＋ Add contact</button></div><div class="panel contacts-panel"><div class="table-head"><span>CONTACT</span><span>PHONE NUMBER</span><span>ADDED</span><span></span></div><div id="contacts-list"></div><div id="empty-contacts" class="empty-state"><div class="empty-icon">♧</div><h3>No contacts yet</h3><p>Add someone you trust. Your list is saved only in this browser.</p><button class="button button-primary" id="empty-add-button">＋ Add your first contact</button></div></div></section>
+
+      <section class="page" id="page-location"><div class="page-intro"><div><span class="eyebrow">LOCATION SERVICES</span><h2>Your location</h2><p>Share your current position only when you choose to.</p></div><button class="button button-primary" id="locate-button">⌖ Get my location</button></div><div class="location-layout"><article class="panel map-panel"><div class="map-art"><div class="map-grid"></div><div class="map-road road-one"></div><div class="map-road road-two"></div><div class="map-road road-three"></div><div class="map-park park-one">GREEN PARK</div><div class="map-park park-two">RIVER WALK</div><div class="map-pin"><span></span></div><div class="map-label" id="map-label">Location not requested</div></div><div class="map-foot"><span><i class="status-dot"></i><span id="loc-status">Location sharing is off</span></span><span class="secure-label">⌑ PRIVATE BY DEFAULT</span></div></article><article class="panel location-details"><span class="eyebrow">CURRENT POSITION</span><h3 id="coords-title">No location yet</h3><p id="coords-copy">Tap “Get my location” and allow your browser to access location. Coordinates remain in this browser.</p><div class="coord-row"><span>LATITUDE</span><strong id="latitude">—</strong></div><div class="coord-row"><span>LONGITUDE</span><strong id="longitude">—</strong></div><a class="button button-outline disabled" id="maps-link" href="#" target="_blank" rel="noreferrer">Open in maps ↗</a></article></div><p class="preview-note"><span>ⓘ</span> Your browser may ask for location permission. Location works on HTTPS or localhost.</p></section>
+
+      <section class="page" id="page-history"><div class="page-intro"><div><span class="eyebrow">ACTIVITY LOG</span><h2>Alert history</h2><p>A local record of practice alerts created in this browser.</p></div><button class="button button-outline" id="clear-history-button">Clear history</button></div><div class="panel history-panel"><div class="table-head history-head"><span>EVENT</span><span>DATE & TIME</span><span>LOCATION</span><span>STATUS</span></div><div id="history-list"></div><div id="empty-history" class="empty-state"><div class="empty-icon">◷</div><h3>No alerts recorded</h3><p>Practice alerts you confirm will appear here.</p><button class="button button-primary" data-go="overview">Back to overview</button></div></div></section>
+
+      <footer class="footer"><span>SMARTPHONE GUARDIAN <span class="footer-dot">·</span> WEB PREVIEW</span><span>Made for a little more peace of mind.</span></footer>
+    </main>
+  </div>
+
+  <dialog id="contact-dialog" class="dialog"><form id="contact-form" method="dialog"><div class="dialog-head"><div><span class="eyebrow">SAFETY NET</span><h2 id="contact-dialog-title">Add a contact</h2></div><button type="button" class="close-button" data-close="contact-dialog" aria-label="Close">×</button></div><label for="contact-name">Full name</label><input id="contact-name" name="name" required maxlength="60" placeholder="e.g. Alex Morgan"><label for="contact-phone">Phone number</label><input id="contact-phone" name="phone" required maxlength="24" inputmode="tel" placeholder="e.g. +1 555 0100"><p class="form-hint">Saved in this browser only. No message will be sent automatically.</p><div class="dialog-actions"><button type="button" class="button button-outline" data-close="contact-dialog">Cancel</button><button class="button button-primary" type="submit">Save contact</button></div></form></dialog>
+  <dialog id="sos-dialog" class="dialog sos-dialog"><div class="sos-content"><button type="button" class="close-button sos-close" data-close="sos-dialog" aria-label="Close">×</button><div class="sos-symbol">✳</div><span class="eyebrow">PRACTICE MODE</span><h2 id="sos-title">Practice SOS</h2><p id="sos-copy">This is a practice alert. Nothing is sent. Confirm to add it to your local history.</p><div class="countdown" id="sos-countdown">10</div><div class="dialog-actions sos-actions"><button class="button button-outline" id="cancel-sos">Cancel practice</button><button class="button button-danger" id="confirm-sos">Confirm practice</button></div><div id="sos-result" class="sos-result" hidden></div></div></dialog>
+  <dialog id="info-dialog" class="dialog"><div class="info-content"><button type="button" class="close-button" data-close="info-dialog" aria-label="Close">×</button><span class="info-icon">ⓘ</span><h2>About this web preview</h2><p>This is a browser based companion to Smartphone Guardian. It demonstrates the dashboard, contact list, browser location, and practice alert history.</p><p>It does not run in the background, read phone motion sensors, or send SMS. Do not rely on this preview for emergency protection.</p><button class="button button-primary" data-close="info-dialog">Got it</button></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

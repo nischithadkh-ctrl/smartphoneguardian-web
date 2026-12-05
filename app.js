@@ -1,0 +1,331 @@
+(() => {
+  const STORAGE_KEY = 'smartphone-guardian-web-v1';
+  const blankState = { contacts: [], history: [], location: null };
+  let state = loadState();
+  let monitoring = false;
+  let monitorTimer = null;
+  let sosTimer = null;
+  let editingContactId = null;
+  let toastTimer = null;
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return {
+        contacts: Array.isArray(saved.contacts) ? saved.contacts : [],
+        history: Array.isArray(saved.history) ? saved.history : [],
+        location: saved.location && Number.isFinite(saved.location.latitude) ? saved.location : null
+      };
+    } catch {
+      return { ...blankState };
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      showToast('Could not save in this browser.');
+    }
+  }
+
+  function initials(name) {
+    return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  function formatDate(value, options = { month: 'short', day: 'numeric', year: 'numeric' }) {
+    return new Intl.DateTimeFormat(undefined, options).format(new Date(value));
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
+  }
+
+  function goTo(page) {
+    const valid = ['overview', 'contacts', 'location', 'history'].includes(page) ? page : 'overview';
+    $$('.page').forEach((item) => item.classList.toggle('active', item.id === `page-${valid}`));
+    $$('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === valid));
+    const titles = { overview: 'Overview', contacts: 'Trusted contacts', location: 'Location', history: 'Alert history' };
+    $('#page-title').textContent = titles[valid];
+    history.replaceState(null, '', `#${valid}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderContacts() {
+    $('#contact-count').textContent = state.contacts.length;
+    const dashboard = $('#dashboard-contacts');
+    if (state.contacts.length) {
+      dashboard.innerHTML = state.contacts.slice(0, 3).map((contact) => `
+        <div class="contact-row"><span class="contact-avatar">${escapeHtml(initials(contact.name))}</span>
+          <span><span class="contact-name">${escapeHtml(contact.name)}</span><span class="contact-phone">${escapeHtml(contact.phone)}</span></span></div>`).join('');
+    } else {
+      dashboard.innerHTML = '<div class="contact-empty">No trusted contacts added yet.</div>';
+    }
+
+    const list = $('#contacts-list');
+    $('#empty-contacts').hidden = state.contacts.length > 0;
+    list.innerHTML = state.contacts.map((contact) => `
+      <div class="contact-table-row" data-id="${escapeHtml(contact.id)}">
+        <span class="contact-ident"><span class="contact-avatar">${escapeHtml(initials(contact.name))}</span><strong>${escapeHtml(contact.name)}</strong></span>
+        <span>${escapeHtml(contact.phone)}</span><span class="added-date">${escapeHtml(formatDate(contact.addedAt))}</span>
+        <span class="row-actions"><button class="small-action edit-contact" aria-label="Edit ${escapeHtml(contact.name)}" title="Edit">✎</button><button class="small-action delete delete-contact" aria-label="Delete ${escapeHtml(contact.name)}" title="Delete">×</button></span>
+      </div>`).join('');
+  }
+
+  function renderHistory() {
+    const list = $('#history-list');
+    $('#empty-history').hidden = state.history.length > 0;
+    list.innerHTML = state.history.map((event) => `
+      <div class="history-row"><span class="event-name"><span class="event-icon">✳</span>${escapeHtml(event.type)}</span>
+        <span class="event-date">${escapeHtml(formatDate(event.createdAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>
+        <span class="event-location">${escapeHtml(event.location || 'Not shared')}</span><span class="event-status">PRACTICE</span></div>`).join('');
+  }
+
+  function renderLocation() {
+    const loc = state.location;
+    if (!loc) return;
+    $('#location-value').textContent = 'Available';
+    $('#location-foot').textContent = 'Captured with your permission';
+    $('#coords-title').textContent = 'Position captured';
+    $('#coords-copy').textContent = `Updated ${formatDate(loc.capturedAt, { hour: 'numeric', minute: '2-digit' })}. Coordinates are stored in this browser.`;
+    $('#latitude').textContent = Number(loc.latitude).toFixed(5);
+    $('#longitude').textContent = Number(loc.longitude).toFixed(5);
+    $('#loc-status').textContent = 'Location captured in this browser';
+    $('.map-foot .status-dot').classList.add('on');
+    $('#map-label').textContent = `${Number(loc.latitude).toFixed(3)}, ${Number(loc.longitude).toFixed(3)}`;
+    $('.map-pin').classList.add('visible');
+    const maps = $('#maps-link');
+    maps.href = `https://maps.google.com/?q=${encodeURIComponent(`${loc.latitude},${loc.longitude}`)}`;
+    maps.classList.remove('disabled');
+  }
+
+  function addContact() {
+    editingContactId = null;
+    $('#contact-form').reset();
+    $('#contact-dialog-title').textContent = 'Add a contact';
+    $('#contact-dialog').showModal();
+    setTimeout(() => $('#contact-name').focus(), 40);
+  }
+
+  function editContact(contact) {
+    editingContactId = contact.id;
+    $('#contact-dialog-title').textContent = 'Edit contact';
+    $('#contact-name').value = contact.name;
+    $('#contact-phone').value = contact.phone;
+    $('#contact-dialog').showModal();
+    setTimeout(() => $('#contact-name').focus(), 40);
+  }
+
+  function openSOS() {
+    clearInterval(sosTimer);
+    let seconds = 10;
+    $('#sos-countdown').textContent = seconds;
+    $('#sos-countdown').hidden = false;
+    $('#sos-title').textContent = 'Practice SOS';
+    $('#sos-copy').textContent = 'This is a practice alert. Nothing is sent. Confirm to add it to your local history.';
+    $('#sos-result').hidden = true;
+    $('#cancel-sos').hidden = false;
+    $('#confirm-sos').hidden = false;
+    $('#sos-dialog').showModal();
+    sosTimer = setInterval(() => {
+      seconds -= 1;
+      $('#sos-countdown').textContent = Math.max(seconds, 0);
+      if (seconds <= 0) {
+        clearInterval(sosTimer);
+        $('#sos-countdown').textContent = 'Ready';
+      }
+    }, 1000);
+  }
+
+  function finishSOS(confirmed) {
+    clearInterval(sosTimer);
+    if (!confirmed) {
+      $('#sos-dialog').close();
+      showToast('Practice cancelled. No alert was sent.');
+      return;
+    }
+    const place = state.location ? `${state.location.latitude.toFixed(5)}, ${state.location.longitude.toFixed(5)}` : '';
+    state.history.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), type: 'Practice SOS', createdAt: new Date().toISOString(), location: place });
+    saveState();
+    renderHistory();
+    $('#sos-title').textContent = 'Practice recorded';
+    $('#sos-copy').textContent = 'Saved to this browser’s local history. No message or emergency alert was sent.';
+    $('#sos-countdown').hidden = true;
+    $('#cancel-sos').hidden = true;
+    $('#confirm-sos').hidden = true;
+    $('#sos-result').textContent = '✓ Practice event added to Alert history';
+    $('#sos-result').hidden = false;
+    showToast('Practice SOS added to local history.');
+  }
+
+  function setMonitoring(active) {
+    monitoring = active;
+    clearInterval(monitorTimer);
+    $('#monitor-dot').style.background = active ? 'var(--green)' : 'var(--amber)';
+    $('#monitor-dot').style.boxShadow = active ? '0 0 9px #6fe0ad88' : '0 0 9px #f1c77866';
+    $('#monitor-label').textContent = active ? 'PREVIEW RUNNING' : 'MONITORING PAUSED';
+    $('#hero-title').textContent = active ? 'Preview is running.' : 'You\'re in control.';
+    $('#hero-copy').textContent = active
+      ? 'The readings below are sample data for this browser preview.'
+      : 'Start a preview session to see how the dashboard responds to sample movement.';
+    $('#monitor-button-label').textContent = active ? 'Stop preview' : 'Start preview';
+    $('#monitor-button-icon').textContent = active ? 'Ⅱ' : '▶';
+    if (active) {
+      updateSampleReadings();
+      monitorTimer = setInterval(updateSampleReadings, 1250);
+      showToast('Preview started. Readings are simulated.');
+    } else {
+      $('#activity-value').textContent = 'At rest';
+      $('#confidence-value').textContent = '96%';
+      $('#confidence-bar').style.width = '96%';
+      $('#accel-value').innerHTML = '0.98 <small>g</small>';
+      $('#gyro-value').innerHTML = '0.04 <small>rad/s</small>';
+      updateBars([5, 7, 6, 8, 5, 7, 6, 5]);
+      updateBars([3, 5, 4, 3, 6, 4, 3, 5], true);
+    }
+  }
+
+  function updateBars(values, violet = false) {
+    const target = violet ? $('#gyro-bars') : $('#accel-bars');
+    target.innerHTML = values.map((height) => `<i style="height:${height * 3}px"></i>`).join('');
+  }
+
+  function updateSampleReadings() {
+    const activities = ['At rest', 'Walking', 'Walking', 'Running', 'At rest'];
+    const activity = activities[Math.floor(Math.random() * activities.length)];
+    const accel = activity === 'Running' ? 1.65 + Math.random() * .4 : activity === 'Walking' ? 1.08 + Math.random() * .22 : .94 + Math.random() * .12;
+    const gyro = activity === 'Running' ? .25 + Math.random() * .4 : activity === 'Walking' ? .1 + Math.random() * .13 : .02 + Math.random() * .06;
+    const confidence = 91 + Math.floor(Math.random() * 9);
+    $('#activity-value').textContent = activity;
+    $('#accel-value').innerHTML = `${accel.toFixed(2)} <small>g</small>`;
+    $('#gyro-value').innerHTML = `${gyro.toFixed(2)} <small>rad/s</small>`;
+    $('#confidence-value').textContent = `${confidence}%`;
+    $('#confidence-bar').style.width = `${confidence}%`;
+    const accelBars = Array.from({ length: 8 }, () => 3 + Math.floor(Math.random() * 7));
+    const gyroBars = Array.from({ length: 8 }, () => 2 + Math.floor(Math.random() * 6));
+    updateBars(accelBars);
+    updateBars(gyroBars, true);
+    const points = Array.from({ length: 32 }, (_, i) => {
+      const value = 92 + Math.random() * 15 + (activity === 'Running' && i % 8 === 4 ? 23 : 0);
+      return [i * (640 / 31), value];
+    });
+    const line = points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+    $('#chart-line').setAttribute('d', line);
+    $('#chart-area').setAttribute('d', `${line} L640 150 L0 150 Z`);
+  }
+
+  function requestLocation() {
+    if (!navigator.geolocation) {
+      showToast('This browser does not support location.');
+      return;
+    }
+    const button = $('#locate-button');
+    button.disabled = true;
+    button.textContent = '⌖ Finding location…';
+    navigator.geolocation.getCurrentPosition((position) => {
+      state.location = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        capturedAt: new Date().toISOString()
+      };
+      saveState();
+      renderLocation();
+      button.disabled = false;
+      button.textContent = '⌖ Refresh location';
+      showToast('Location captured and saved in this browser.');
+    }, (error) => {
+      const messages = {
+        1: 'Location permission was not granted.',
+        2: 'Your location could not be determined.',
+        3: 'Location request timed out.'
+      };
+      button.disabled = false;
+      button.textContent = '⌖ Get my location';
+      showToast(messages[error.code] || 'Could not get your location.');
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
+  }
+
+  function bindEvents() {
+    $$('.nav-item').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
+    $$('[data-go]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.go)));
+    $('#monitor-button').addEventListener('click', () => setMonitoring(!monitoring));
+    $('#sos-button').addEventListener('click', openSOS);
+    $('#cancel-sos').addEventListener('click', () => finishSOS(false));
+    $('#confirm-sos').addEventListener('click', () => finishSOS(true));
+    $('#add-contact-button').addEventListener('click', addContact);
+    $('#empty-add-button').addEventListener('click', addContact);
+    $('#dashboard-contacts').addEventListener('click', (event) => {
+      if (event.target.closest('button')) goTo('contacts');
+    });
+    $('#contact-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = $('#contact-name').value.trim();
+      const phone = $('#contact-phone').value.trim();
+      if (!name || !phone) return;
+      if (editingContactId) {
+        const contact = state.contacts.find((item) => item.id === editingContactId);
+        if (contact) Object.assign(contact, { name, phone });
+        showToast('Contact updated.');
+      } else {
+        state.contacts.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name, phone, addedAt: new Date().toISOString() });
+        showToast('Contact saved in this browser.');
+      }
+      saveState();
+      renderContacts();
+      $('#contact-dialog').close();
+    });
+    $('#contacts-list').addEventListener('click', (event) => {
+      const row = event.target.closest('.contact-table-row');
+      if (!row) return;
+      const contact = state.contacts.find((item) => item.id === row.dataset.id);
+      if (!contact) return;
+      if (event.target.closest('.edit-contact')) editContact(contact);
+      if (event.target.closest('.delete-contact') && confirm(`Remove ${contact.name} from your trusted contacts?`)) {
+        state.contacts = state.contacts.filter((item) => item.id !== contact.id);
+        saveState();
+        renderContacts();
+        showToast('Contact removed.');
+      }
+    });
+    $('#locate-button').addEventListener('click', requestLocation);
+    $('#clear-history-button').addEventListener('click', () => {
+      if (!state.history.length) return showToast('There is no history to clear.');
+      if (confirm('Clear all practice events saved in this browser?')) {
+        state.history = [];
+        saveState();
+        renderHistory();
+        showToast('Local history cleared.');
+      }
+    });
+    $('#help-button').addEventListener('click', () => $('#info-dialog').showModal());
+    $$('[data-close]').forEach((button) => button.addEventListener('click', () => {
+      const dialog = document.getElementById(button.dataset.close);
+      if (dialog?.open) dialog.close();
+    }));
+    $('#sos-dialog').addEventListener('close', () => clearInterval(sosTimer));
+    window.addEventListener('hashchange', () => goTo(location.hash.slice(1)));
+  }
+
+  function init() {
+    const now = new Date();
+    $('#today-label').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(now).toUpperCase() + ' · PERSONAL SAFETY';
+    $('#date-chip').textContent = formatDate(now, { weekday: 'short', month: 'short', day: 'numeric' });
+    renderContacts();
+    renderHistory();
+    renderLocation();
+    bindEvents();
+    goTo(location.hash.slice(1) || 'overview');
+  }
+
+  init();
+})();
