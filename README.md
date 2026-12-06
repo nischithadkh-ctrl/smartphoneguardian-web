@@ -14,7 +14,7 @@ On a Vercel deployment with the SMS service configured, confirming a Practice SO
    - `APP_ORIGIN`: the exact deployed app origin, such as `https://your-project.vercel.app`
    - `TWILIO_ACCOUNT_SID`
    - `TWILIO_AUTH_TOKEN`
-   - `TWILIO_FROM_NUMBER`: your Twilio sender number in E.164 format
+   - `TWILIO_FROM_NUMBER`: your Twilio sender number in E.164 format. The server also accepts the legacy `TWILIO_PHONE_NUMBER` name.
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
 5. Redeploy after setting the variables. Add trusted contacts using international E.164 numbers (for example, `+14155550123`) on the Vercel app domain.

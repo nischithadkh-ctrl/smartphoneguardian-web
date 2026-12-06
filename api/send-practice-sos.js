@@ -62,7 +62,7 @@ module.exports = async function handler(req, res) {
   const requiredSettings = [
     process.env.TWILIO_ACCOUNT_SID,
     process.env.TWILIO_AUTH_TOKEN,
-    process.env.TWILIO_FROM_NUMBER,
+    process.env.TWILIO_FROM_NUMBER || process.env.TWILIO_PHONE_NUMBER,
     process.env.UPSTASH_REDIS_REST_URL,
     process.env.UPSTASH_REDIS_REST_TOKEN
   ];
@@ -132,10 +132,11 @@ module.exports = async function handler(req, res) {
   }
 
   const sms = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+  const fromNumber = process.env.TWILIO_FROM_NUMBER || process.env.TWILIO_PHONE_NUMBER;
   const message = makeTestMessage(senderName, location);
   const results = await Promise.all(contacts.map(async (contact) => {
     try {
-      await sms.messages.create({ from: process.env.TWILIO_FROM_NUMBER, to: contact.phone, body: message });
+      await sms.messages.create({ from: fromNumber, to: contact.phone, body: message });
       return { id: contact.id, name: contact.name, accepted: true };
     } catch (error) {
       console.error('Practice SOS SMS was rejected by the provider.', error?.code || 'unknown');
