@@ -8,6 +8,7 @@
   let editingContactId = null;
   let toastTimer = null;
   let sosSending = false;
+  let activeAlertType = 'practice';
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -69,15 +70,23 @@
     return /^\+?\d{5,20}$/.test(phone) ? phone : '';
   }
 
-  function isE164(phone) {
-    return /^\+[1-9]\d{7,14}$/.test(phone);
+  function isFast2SmsNumber(phone) {
+    return /^\+91[6-9]\d{9}$/.test(phone);
   }
 
-  function buildPracticeMessage() {
+  function buildAlertMessage(alertType) {
     const name = state.profile?.name?.trim();
     const location = state.location
       ? `https://maps.google.com/?q=${encodeURIComponent(`${state.location.latitude},${state.location.longitude}`)}`
       : '';
+    if (alertType === 'emergency') {
+      return [
+        'SMARTPHONE GUARDIAN EMERGENCY SOS',
+        `Emergency: ${name || 'the user'} may need urgent help.`,
+        location ? `Current location: ${location}` : 'Current location is unavailable.',
+        'Please contact the user or local emergency services if needed.'
+      ].join('\n');
+    }
     return [
       'SMARTPHONE GUARDIAN PRACTICE SOS — TEST MESSAGE',
       `This is a practice alert from ${name || 'your trusted contact'}. This is only a test; no emergency assistance is needed.`,
@@ -122,7 +131,7 @@
     list.innerHTML = state.history.map((event) => `
       <div class="history-row"><span class="event-name"><span class="event-icon">✳</span>${escapeHtml(event.type)}</span>
         <span class="event-date">${escapeHtml(formatDate(event.createdAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>
-        <span class="event-location">${escapeHtml(event.location || 'Not shared')}</span><span class="event-status">PRACTICE</span></div>`).join('');
+        <span class="event-location">${escapeHtml(event.location || 'Not shared')}</span><span class="event-status">${event.type === 'Emergency SOS' ? 'EMERGENCY' : 'PRACTICE'}</span></div>`).join('');
   }
 
   function renderLocation() {
@@ -186,18 +195,25 @@
     setTimeout(() => $('#contact-name').focus(), 40);
   }
 
-  function openSOS() {
+  function openSOS(alertType = 'practice') {
     clearInterval(sosTimer);
     sosSending = false;
+    activeAlertType = alertType;
+    const isEmergency = alertType === 'emergency';
     let seconds = 10;
     $('#sos-countdown').textContent = seconds;
     $('#sos-countdown').hidden = false;
-    $('#sos-title').textContent = 'Practice SOS';
-    $('#sos-copy').textContent = 'Confirm to send a clearly labeled practice text to your trusted contacts. If automatic SMS is unavailable, text drafts will be offered instead.';
+    $('#sos-title').textContent = isEmergency ? 'Emergency SOS' : 'Practice SOS';
+    $('#sos-copy').textContent = isEmergency
+      ? 'Emergency alert is ready. It will text your trusted contacts when the countdown ends. Cancel if this is not an emergency, or send now.'
+      : 'Confirm to send a clearly labeled practice text to your trusted contacts. If automatic SMS is unavailable, text drafts will be offered instead.';
     $('#sos-result').hidden = true;
     $('#cancel-sos').hidden = false;
     $('#confirm-sos').hidden = false;
     $('#confirm-sos').disabled = false;
+    $('#confirm-sos').textContent = isEmergency ? 'Send emergency now' : 'Confirm practice';
+    $('#cancel-sos').textContent = isEmergency ? 'Cancel emergency' : 'Cancel practice';
+    $('.sos-dialog .eyebrow').textContent = isEmergency ? 'EMERGENCY MODE' : 'PRACTICE MODE';
     $('.sos-close').hidden = false;
     $('#sos-dialog').showModal();
     sosTimer = setInterval(() => {
@@ -205,7 +221,11 @@
       $('#sos-countdown').textContent = Math.max(seconds, 0);
       if (seconds <= 0) {
         clearInterval(sosTimer);
-        $('#sos-countdown').textContent = 'Ready';
+        if (isEmergency) {
+          finishSOS(true);
+        } else {
+          $('#sos-countdown').textContent = 'Ready';
+        }
       }
     }, 1000);
   }
@@ -214,7 +234,7 @@
     clearInterval(sosTimer);
     if (!confirmed) {
       $('#sos-dialog').close();
-      showToast('Practice cancelled. No alert was sent.');
+      showToast(activeAlertType === 'emergency' ? 'Emergency cancelled. No alert was sent.' : 'Practice cancelled. No alert was sent.');
       return;
     }
     if (sosSending) return;
@@ -224,22 +244,26 @@
     $('#confirm-sos').hidden = true;
     $('.sos-close').hidden = true;
     $('#sos-countdown').hidden = true;
-    $('#sos-copy').textContent = 'Saving your practice alert and sending a test text to your trusted contacts…';
+    const isEmergency = activeAlertType === 'emergency';
+    $('#sos-copy').textContent = isEmergency
+      ? 'Recording the emergency and sending an alert to your trusted contacts…'
+      : 'Saving your practice alert and sending a test text to your trusted contacts…';
     const place = state.location ? `${state.location.latitude.toFixed(5)}, ${state.location.longitude.toFixed(5)}` : '';
-    state.history.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), type: 'Practice SOS', createdAt: new Date().toISOString(), location: place });
+    state.history.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), type: isEmergency ? 'Emergency SOS' : 'Practice SOS', createdAt: new Date().toISOString(), location: place });
     saveState();
     renderHistory();
-    $('#sos-title').textContent = 'Practice recorded';
+    $('#sos-title').textContent = isEmergency ? 'Emergency recorded' : 'Practice recorded';
     const contacts = state.contacts
       .map((contact) => ({ ...contact, smsPhone: normalizePhone(contact.phone) }))
       .filter((contact) => contact.smsPhone);
-    const sendableContacts = contacts.filter((contact) => isE164(contact.smsPhone));
+    const sendableContacts = contacts.filter((contact) => isFast2SmsNumber(contact.smsPhone));
     let sendResults = null;
     let sendError = '';
     if (sendableContacts.length) {
       const requestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
       const requestBody = {
         confirmed: true,
+        alertType: activeAlertType,
         requestId,
         senderName: state.profile?.name || '',
         contacts: sendableContacts.map(({ id, name, smsPhone }) => ({ id, name, phone: smsPhone })),
@@ -263,10 +287,10 @@
         clearTimeout(timeoutId);
       }
     } else if (state.contacts.length) {
-      sendError = 'Use international phone numbers with a country code to send automatically.';
+      sendError = 'Fast2SMS Quick SMS needs Indian mobile numbers in +91 format.';
     }
 
-    const message = buildPracticeMessage();
+    const message = buildAlertMessage(activeAlertType);
     const acceptedIds = new Set((sendResults || []).filter((result) => result.accepted).map((result) => result.id));
     const acceptedCount = acceptedIds.size;
     const fallbackContacts = contacts.filter((contact) => !acceptedIds.has(contact.id));
@@ -276,7 +300,7 @@
     ).join('');
     let contactStatus;
     if (!state.contacts.length) {
-      contactStatus = '<p class="sms-status">No trusted contacts are saved. Add contacts before sending a practice text.</p>';
+      contactStatus = '<p class="sms-status">No trusted contacts are saved. Add contacts before sending an alert.</p>';
     } else if (acceptedCount === sendableContacts.length && acceptedCount > 0 && !fallbackContacts.length && !invalidCount) {
       contactStatus = `<p class="sms-status">The SMS provider accepted messages for ${acceptedCount} contact${acceptedCount === 1 ? '' : 's'}. Carrier delivery may take time and is not confirmed here.</p>`;
     } else {
@@ -285,22 +309,22 @@
         : '';
       const fallbackLine = sendError
         || (invalidCount ? 'Some saved contacts have invalid phone numbers and were skipped.' : '')
-        || (contacts.length > sendableContacts.length ? 'Use international phone numbers with a country code for automatic SMS.' : '')
+        || (contacts.length > sendableContacts.length ? 'Automatic Fast2SMS delivery needs Indian mobile numbers in +91 format.' : '')
         || (sendResults ? 'Some texts were not accepted by the SMS provider.' : 'Automatic SMS is not configured on this preview.');
       contactStatus = `${acceptedLine}<p class="sms-status">${escapeHtml(fallbackLine)}${invalidCount ? ` ${invalidCount} contact${invalidCount === 1 ? '' : 's'} with invalid phone numbers skipped.` : ''}</p>${links ? `<div class="sms-contact-actions">${links}</div>` : ''}`;
     }
-    $('#sos-result').innerHTML = `<strong>✓ Practice event added to Alert history</strong>${contactStatus}<pre class="sms-message-preview">${escapeHtml(message)}</pre><button type="button" class="button button-outline sms-copy-button" id="copy-sos-message">Copy message</button>`;
+    $('#sos-result').innerHTML = `<strong>✓ ${isEmergency ? 'Emergency' : 'Practice'} event added to Alert history</strong>${contactStatus}<pre class="sms-message-preview">${escapeHtml(message)}</pre><button type="button" class="button button-outline sms-copy-button" id="copy-sos-message">Copy message</button>`;
     $('#sos-result').hidden = false;
     $('.sos-close').hidden = false;
     $('#copy-sos-message').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(message);
-        showToast('Practice message copied.');
+        showToast(`${isEmergency ? 'Emergency' : 'Practice'} message copied.`);
       } catch {
         showToast('Clipboard access is unavailable in this browser.');
       }
     }, { once: true });
-    showToast(acceptedCount ? `Practice text accepted for ${acceptedCount} contact${acceptedCount === 1 ? '' : 's'}.` : 'Practice SOS added to local history.');
+    showToast(acceptedCount ? `${isEmergency ? 'Emergency' : 'Practice'} text accepted for ${acceptedCount} contact${acceptedCount === 1 ? '' : 's'}.` : `${isEmergency ? 'Emergency' : 'Practice'} SOS added to local history.`);
     sosSending = false;
   }
 
@@ -411,6 +435,7 @@
     $$('[data-go]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.go)));
     $('#monitor-button').addEventListener('click', () => setMonitoring(!monitoring));
     $('#sos-button').addEventListener('click', openSOS);
+    $('#emergency-sos-button').addEventListener('click', () => openSOS('emergency'));
     $('#cancel-sos').addEventListener('click', () => finishSOS(false));
     $('#confirm-sos').addEventListener('click', () => finishSOS(true));
     $('#add-contact-button').addEventListener('click', addContact);
@@ -422,8 +447,8 @@
       event.preventDefault();
       const name = $('#contact-name').value.trim();
       const phone = $('#contact-phone').value.trim();
-      if (!name || !isE164(normalizePhone(phone))) {
-        showToast('Enter an international phone number, such as +14155550123.');
+      if (!name || !isFast2SmsNumber(normalizePhone(phone))) {
+        showToast('Enter an Indian mobile number in +91 format, such as +919876543210.');
         return;
       }
       if (editingContactId) {
