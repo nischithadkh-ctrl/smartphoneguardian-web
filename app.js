@@ -63,6 +63,23 @@
     toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
   }
 
+  function normalizePhone(value) {
+    const phone = String(value || '').trim().replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
+    return /^\+?\d{5,20}$/.test(phone) ? phone : '';
+  }
+
+  function buildPracticeMessage() {
+    const name = state.profile?.name?.trim();
+    const location = state.location
+      ? `https://maps.google.com/?q=${encodeURIComponent(`${state.location.latitude},${state.location.longitude}`)}`
+      : '';
+    return [
+      'SMARTPHONE GUARDIAN PRACTICE SOS — TEST MESSAGE',
+      `This is a practice alert from ${name || 'your trusted contact'}. This is only a test; no emergency assistance is needed.`,
+      location ? `Current location: ${location}` : 'Current location is unavailable.'
+    ].join('\n');
+  }
+
   function goTo(page) {
     const valid = ['overview', 'contacts', 'location', 'history'].includes(page) ? page : 'overview';
     $$('.page').forEach((item) => item.classList.toggle('active', item.id === `page-${valid}`));
@@ -170,7 +187,7 @@
     $('#sos-countdown').textContent = seconds;
     $('#sos-countdown').hidden = false;
     $('#sos-title').textContent = 'Practice SOS';
-    $('#sos-copy').textContent = 'This is a practice alert. Nothing is sent. Confirm to add it to your local history.';
+    $('#sos-copy').textContent = 'This is a practice alert. Confirm to save it and prepare text drafts for your trusted contacts. You must review and send each draft.';
     $('#sos-result').hidden = true;
     $('#cancel-sos').hidden = false;
     $('#confirm-sos').hidden = false;
@@ -197,12 +214,31 @@
     saveState();
     renderHistory();
     $('#sos-title').textContent = 'Practice recorded';
-    $('#sos-copy').textContent = 'Saved to this browser’s local history. No message or emergency alert was sent.';
+    $('#sos-copy').textContent = 'The practice alert is saved. Open a text draft for each trusted contact and tap Send in your messaging app.';
     $('#sos-countdown').hidden = true;
     $('#cancel-sos').hidden = true;
     $('#confirm-sos').hidden = true;
-    $('#sos-result').textContent = '✓ Practice event added to Alert history';
+    const message = buildPracticeMessage();
+    const validContacts = state.contacts
+      .map((contact) => ({ ...contact, smsPhone: normalizePhone(contact.phone) }))
+      .filter((contact) => contact.smsPhone);
+    const invalidCount = state.contacts.length - validContacts.length;
+    const links = validContacts.map((contact) =>
+      `<a class="button button-outline sms-contact-link" href="sms:${contact.smsPhone}?body=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">Text ${escapeHtml(contact.name)}</a>`
+    ).join('');
+    const contactStatus = validContacts.length
+      ? `<p class="sms-status">${validContacts.length} trusted contact${validContacts.length === 1 ? '' : 's'} ready${invalidCount ? ` · ${invalidCount} with an invalid phone number skipped` : ''}.</p><div class="sms-contact-actions">${links}</div>`
+      : '<p class="sms-status">No trusted contacts with a valid phone number are saved. Add contacts to prepare text drafts.</p>';
+    $('#sos-result').innerHTML = `<strong>✓ Practice event added to Alert history</strong>${contactStatus}<pre class="sms-message-preview">${escapeHtml(message)}</pre><button type="button" class="button button-outline sms-copy-button" id="copy-sos-message">Copy message</button>`;
     $('#sos-result').hidden = false;
+    $('#copy-sos-message').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(message);
+        showToast('Practice message copied.');
+      } catch {
+        showToast('Clipboard access is unavailable in this browser.');
+      }
+    }, { once: true });
     showToast('Practice SOS added to local history.');
   }
 
@@ -324,7 +360,10 @@
       event.preventDefault();
       const name = $('#contact-name').value.trim();
       const phone = $('#contact-phone').value.trim();
-      if (!name || !phone) return;
+      if (!name || !normalizePhone(phone)) {
+        showToast('Enter a valid phone number with at least 5 digits.');
+        return;
+      }
       if (editingContactId) {
         const contact = state.contacts.find((item) => item.id === editingContactId);
         if (contact) Object.assign(contact, { name, phone });
