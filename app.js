@@ -1,6 +1,6 @@
-(() => {
+﻿(() => {
   const STORAGE_KEY = 'smartphone-guardian-web-v1';
-  const blankState = { contacts: [], history: [], location: null };
+  const blankState = { contacts: [], history: [], location: null, profile: null, signedIn: false };
   let state = loadState();
   let monitoring = false;
   let monitorTimer = null;
@@ -20,7 +20,9 @@
       return {
         contacts: Array.isArray(saved.contacts) ? saved.contacts : [],
         history: Array.isArray(saved.history) ? saved.history : [],
-        location: saved.location && Number.isFinite(saved.location.latitude) ? saved.location : null
+        location: saved.location && Number.isFinite(saved.location.latitude) ? saved.location : null,
+        profile: saved.profile && typeof saved.profile.name === 'string' && typeof saved.profile.email === 'string' ? saved.profile : null,
+        signedIn: typeof saved.signedIn === 'boolean' ? saved.signedIn : Boolean(saved.profile)
       };
     } catch {
       return { ...blankState };
@@ -37,6 +39,16 @@
 
   function initials(name) {
     return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  function renderProfile() {
+    const profile = state.signedIn ? state.profile : null;
+    $('#profile-name').textContent = profile?.name || 'Guest profile';
+    $('#profile-email').textContent = profile?.email || 'Signed out';
+    $('#profile-avatar').textContent = profile ? initials(profile.name) : 'SG';
+    $('#profile-button').setAttribute('aria-label', profile ? `Profile for ${profile.name}` : 'Profile, register or sign in');
+    $('#profile-action').textContent = 'Sign out';
+    $('#profile-action').hidden = !profile;
   }
 
   function formatDate(value, options = { month: 'short', day: 'numeric', year: 'numeric' }) {
@@ -78,7 +90,7 @@
       <div class="contact-table-row" data-id="${escapeHtml(contact.id)}">
         <span class="contact-ident"><span class="contact-avatar">${escapeHtml(initials(contact.name))}</span><strong>${escapeHtml(contact.name)}</strong></span>
         <span>${escapeHtml(contact.phone)}</span><span class="added-date">${escapeHtml(formatDate(contact.addedAt))}</span>
-        <span class="row-actions"><button class="small-action edit-contact" aria-label="Edit ${escapeHtml(contact.name)}" title="Edit">✎</button><button class="small-action delete delete-contact" aria-label="Delete ${escapeHtml(contact.name)}" title="Delete">×</button></span>
+        <span class="row-actions"><button class="small-action edit-contact" aria-label="Edit ${escapeHtml(contact.name)}" title="Edit"><svg class="control-icon"><use href="#i-edit"></use></svg></button><button class="small-action delete delete-contact" aria-label="Delete ${escapeHtml(contact.name)}" title="Delete"><svg class="control-icon"><use href="#i-close"></use></svg></button></span>
       </div>`).join('');
   }
 
@@ -115,6 +127,32 @@
     $('#contact-dialog-title').textContent = 'Add a contact';
     $('#contact-dialog').showModal();
     setTimeout(() => $('#contact-name').focus(), 40);
+  }
+
+  function openRegistration() {
+    $('#register-form').hidden = false;
+    $('#signin-form').hidden = true;
+    $('#auth-title').textContent = 'Create your profile';
+    $('#register-name').value = state.profile?.name || '';
+    $('#register-email').value = state.profile?.email || '';
+    $('#register-dialog').showModal();
+    setTimeout(() => $('#register-name').focus(), 40);
+  }
+
+  function openSignIn() {
+    $('#register-form').hidden = true;
+    $('#signin-form').hidden = false;
+    $('#auth-title').textContent = 'Sign in';
+    $('#signin-email').value = '';
+    $('#register-dialog').showModal();
+    setTimeout(() => $('#signin-email').focus(), 40);
+  }
+
+  function openProfile() {
+    if (!state.signedIn || !state.profile) return openRegistration();
+    $('#profile-dialog-name').textContent = state.profile.name;
+    $('#profile-dialog-email').textContent = state.profile.email;
+    $('#profile-dialog').showModal();
   }
 
   function editContact(contact) {
@@ -179,7 +217,7 @@
       ? 'The readings below are sample data for this browser preview.'
       : 'Start a preview session to see how the dashboard responds to sample movement.';
     $('#monitor-button-label').textContent = active ? 'Stop preview' : 'Start preview';
-    $('#monitor-button-icon').textContent = active ? 'Ⅱ' : '▶';
+    $('#monitor-button-icon').innerHTML = `<svg><use href="#i-${active ? 'pause' : 'play'}"></use></svg>`;
     if (active) {
       updateSampleReadings();
       monitorTimer = setInterval(updateSampleReadings, 1250);
@@ -256,7 +294,22 @@
   }
 
   function bindEvents() {
-    $$('.nav-item').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
+    $$('.nav-item').forEach((button) => button.addEventListener('click', () => {
+      if (button.id === 'profile-button') {
+        openProfile();
+        return;
+      }
+      goTo(button.dataset.page);
+    }));
+    $('#profile-action').addEventListener('click', () => {
+      if (!state.signedIn) return openSignIn();
+      state.signedIn = false;
+      saveState();
+      renderProfile();
+      showToast('Signed out on this device.');
+    });
+    $('#show-signin').addEventListener('click', openSignIn);
+    $('#show-register').addEventListener('click', openRegistration);
     $$('[data-go]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.go)));
     $('#monitor-button').addEventListener('click', () => setMonitoring(!monitoring));
     $('#sos-button').addEventListener('click', openSOS);
@@ -283,6 +336,31 @@
       saveState();
       renderContacts();
       $('#contact-dialog').close();
+    });
+    $('#register-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = $('#register-name').value.trim();
+      const email = $('#register-email').value.trim();
+      if (!name || !email) return;
+      state.profile = { name, email };
+      state.signedIn = true;
+      saveState();
+      renderProfile();
+      $('#register-dialog').close();
+      showToast('Profile saved in this browser.');
+    });
+    $('#signin-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const email = $('#signin-email').value.trim().toLowerCase();
+      if (!state.profile || state.profile.email.toLowerCase() !== email) {
+        showToast('No matching profile saved in this browser.');
+        return;
+      }
+      state.signedIn = true;
+      saveState();
+      renderProfile();
+      $('#register-dialog').close();
+      showToast('Signed in on this device.');
     });
     $('#contacts-list').addEventListener('click', (event) => {
       const row = event.target.closest('.contact-table-row');
@@ -313,7 +391,11 @@
       if (dialog?.open) dialog.close();
     }));
     $('#sos-dialog').addEventListener('close', () => clearInterval(sosTimer));
-    window.addEventListener('hashchange', () => goTo(location.hash.slice(1)));
+    window.addEventListener('hashchange', () => {
+      const destination = location.hash.slice(1);
+      if (destination === 'register') openRegistration();
+      else goTo(destination);
+    });
   }
 
   function init() {
@@ -323,9 +405,13 @@
     renderContacts();
     renderHistory();
     renderLocation();
+    renderProfile();
     bindEvents();
-    goTo(location.hash.slice(1) || 'overview');
+    const destination = location.hash.slice(1) || 'overview';
+    goTo(destination === 'register' ? 'overview' : destination);
+    if (destination === 'register') openRegistration();
   }
 
   init();
 })();
+
