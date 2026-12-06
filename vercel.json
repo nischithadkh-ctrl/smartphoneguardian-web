@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/send-practice-sos.js": {
+      "maxDuration": 30
+    }
+  }
+}

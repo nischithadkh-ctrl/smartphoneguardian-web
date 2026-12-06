@@ -1,0 +1,14 @@
+{
+  "name": "smartphone-guardian-web",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Smartphone Guardian static preview and rate-limited SMS function",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
+    "twilio": "^6.4.0"
+  }
+}

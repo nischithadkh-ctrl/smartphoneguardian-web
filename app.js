@@ -7,6 +7,7 @@
   let sosTimer = null;
   let editingContactId = null;
   let toastTimer = null;
+  let sosSending = false;
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -66,6 +67,10 @@
   function normalizePhone(value) {
     const phone = String(value || '').trim().replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
     return /^\+?\d{5,20}$/.test(phone) ? phone : '';
+  }
+
+  function isE164(phone) {
+    return /^\+[1-9]\d{7,14}$/.test(phone);
   }
 
   function buildPracticeMessage() {
@@ -183,14 +188,17 @@
 
   function openSOS() {
     clearInterval(sosTimer);
+    sosSending = false;
     let seconds = 10;
     $('#sos-countdown').textContent = seconds;
     $('#sos-countdown').hidden = false;
     $('#sos-title').textContent = 'Practice SOS';
-    $('#sos-copy').textContent = 'This is a practice alert. Confirm to save it and prepare text drafts for your trusted contacts. You must review and send each draft.';
+    $('#sos-copy').textContent = 'Confirm to send a clearly labeled practice text to your trusted contacts. If automatic SMS is unavailable, text drafts will be offered instead.';
     $('#sos-result').hidden = true;
     $('#cancel-sos').hidden = false;
     $('#confirm-sos').hidden = false;
+    $('#confirm-sos').disabled = false;
+    $('.sos-close').hidden = false;
     $('#sos-dialog').showModal();
     sosTimer = setInterval(() => {
       seconds -= 1;
@@ -202,35 +210,88 @@
     }, 1000);
   }
 
-  function finishSOS(confirmed) {
+  async function finishSOS(confirmed) {
     clearInterval(sosTimer);
     if (!confirmed) {
       $('#sos-dialog').close();
       showToast('Practice cancelled. No alert was sent.');
       return;
     }
+    if (sosSending) return;
+    sosSending = true;
+    $('#confirm-sos').disabled = true;
+    $('#cancel-sos').hidden = true;
+    $('#confirm-sos').hidden = true;
+    $('.sos-close').hidden = true;
+    $('#sos-countdown').hidden = true;
+    $('#sos-copy').textContent = 'Saving your practice alert and sending a test text to your trusted contacts…';
     const place = state.location ? `${state.location.latitude.toFixed(5)}, ${state.location.longitude.toFixed(5)}` : '';
     state.history.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), type: 'Practice SOS', createdAt: new Date().toISOString(), location: place });
     saveState();
     renderHistory();
     $('#sos-title').textContent = 'Practice recorded';
-    $('#sos-copy').textContent = 'The practice alert is saved. Open a text draft for each trusted contact and tap Send in your messaging app.';
-    $('#sos-countdown').hidden = true;
-    $('#cancel-sos').hidden = true;
-    $('#confirm-sos').hidden = true;
-    const message = buildPracticeMessage();
-    const validContacts = state.contacts
+    const contacts = state.contacts
       .map((contact) => ({ ...contact, smsPhone: normalizePhone(contact.phone) }))
       .filter((contact) => contact.smsPhone);
-    const invalidCount = state.contacts.length - validContacts.length;
-    const links = validContacts.map((contact) =>
+    const sendableContacts = contacts.filter((contact) => isE164(contact.smsPhone));
+    let sendResults = null;
+    let sendError = '';
+    if (sendableContacts.length) {
+      const requestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const requestBody = {
+        confirmed: true,
+        requestId,
+        senderName: state.profile?.name || '',
+        contacts: sendableContacts.map(({ id, name, smsPhone }) => ({ id, name, phone: smsPhone })),
+        location: state.location ? { latitude: state.location.latitude, longitude: state.location.longitude } : null
+      };
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch('/api/send-practice-sos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+          signal: controller.signal
+        });
+        const data = await response.json().catch(() => null);
+        if (Array.isArray(data?.results)) sendResults = data.results;
+        else sendError = data?.error || 'Automatic SMS sending is not available on this preview.';
+      } catch {
+        sendError = 'Automatic SMS sending is not available on this preview.';
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    } else if (state.contacts.length) {
+      sendError = 'Use international phone numbers with a country code to send automatically.';
+    }
+
+    const message = buildPracticeMessage();
+    const acceptedIds = new Set((sendResults || []).filter((result) => result.accepted).map((result) => result.id));
+    const acceptedCount = acceptedIds.size;
+    const fallbackContacts = contacts.filter((contact) => !acceptedIds.has(contact.id));
+    const invalidCount = state.contacts.length - contacts.length;
+    const links = fallbackContacts.map((contact) =>
       `<a class="button button-outline sms-contact-link" href="sms:${contact.smsPhone}?body=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">Text ${escapeHtml(contact.name)}</a>`
     ).join('');
-    const contactStatus = validContacts.length
-      ? `<p class="sms-status">${validContacts.length} trusted contact${validContacts.length === 1 ? '' : 's'} ready${invalidCount ? ` · ${invalidCount} with an invalid phone number skipped` : ''}.</p><div class="sms-contact-actions">${links}</div>`
-      : '<p class="sms-status">No trusted contacts with a valid phone number are saved. Add contacts to prepare text drafts.</p>';
+    let contactStatus;
+    if (!state.contacts.length) {
+      contactStatus = '<p class="sms-status">No trusted contacts are saved. Add contacts before sending a practice text.</p>';
+    } else if (acceptedCount === sendableContacts.length && acceptedCount > 0 && !fallbackContacts.length && !invalidCount) {
+      contactStatus = `<p class="sms-status">The SMS provider accepted messages for ${acceptedCount} contact${acceptedCount === 1 ? '' : 's'}. Carrier delivery may take time and is not confirmed here.</p>`;
+    } else {
+      const acceptedLine = acceptedCount
+        ? `<p class="sms-status">The SMS provider accepted ${acceptedCount} message${acceptedCount === 1 ? '' : 's'}. Carrier delivery is not confirmed here.</p>`
+        : '';
+      const fallbackLine = sendError
+        || (invalidCount ? 'Some saved contacts have invalid phone numbers and were skipped.' : '')
+        || (contacts.length > sendableContacts.length ? 'Use international phone numbers with a country code for automatic SMS.' : '')
+        || (sendResults ? 'Some texts were not accepted by the SMS provider.' : 'Automatic SMS is not configured on this preview.');
+      contactStatus = `${acceptedLine}<p class="sms-status">${escapeHtml(fallbackLine)}${invalidCount ? ` ${invalidCount} contact${invalidCount === 1 ? '' : 's'} with invalid phone numbers skipped.` : ''}</p>${links ? `<div class="sms-contact-actions">${links}</div>` : ''}`;
+    }
     $('#sos-result').innerHTML = `<strong>✓ Practice event added to Alert history</strong>${contactStatus}<pre class="sms-message-preview">${escapeHtml(message)}</pre><button type="button" class="button button-outline sms-copy-button" id="copy-sos-message">Copy message</button>`;
     $('#sos-result').hidden = false;
+    $('.sos-close').hidden = false;
     $('#copy-sos-message').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(message);
@@ -239,7 +300,8 @@
         showToast('Clipboard access is unavailable in this browser.');
       }
     }, { once: true });
-    showToast('Practice SOS added to local history.');
+    showToast(acceptedCount ? `Practice text accepted for ${acceptedCount} contact${acceptedCount === 1 ? '' : 's'}.` : 'Practice SOS added to local history.');
+    sosSending = false;
   }
 
   function setMonitoring(active) {
@@ -360,8 +422,8 @@
       event.preventDefault();
       const name = $('#contact-name').value.trim();
       const phone = $('#contact-phone').value.trim();
-      if (!name || !normalizePhone(phone)) {
-        showToast('Enter a valid phone number with at least 5 digits.');
+      if (!name || !isE164(normalizePhone(phone))) {
+        showToast('Enter an international phone number, such as +14155550123.');
         return;
       }
       if (editingContactId) {
